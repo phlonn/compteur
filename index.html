@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ma consommation électrique</title>
+<style>
+  :root { --fond:#fcfcfb; --texte:#1f1e1d; --doux:#5f5e5a; --accent:#2a78d6; }
+  @media (prefers-color-scheme: dark) { :root { --fond:#1f1e1d; --texte:#f0efe9; --doux:#b5b3ab; --accent:#6aa5ea; } }
+  body { margin:0; background:var(--fond); color:var(--texte); font:17px/1.6 system-ui, sans-serif; }
+  main { max-width:680px; margin:0 auto; padding:48px 16px; }
+  h1 { font-size:1.8rem; margin:0 0 .5rem; }
+  p, li { color:var(--doux); }
+  a { color:var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <h1>⚡ Ma consommation électrique</h1>
+  <p>Application personnelle de suivi d'un compteur électrique bi-horaire (jour / nuit).</p>
+  <ul>
+    <li>Les photos du compteur sont déposées dans un dossier Google Drive de l'utilisateur.</li>
+    <li>Les index jour et nuit sont lus sur chaque photo par l'intelligence artificielle Claude.</li>
+    <li>L'application dessine les écarts de consommation entre les relevés.</li>
+  </ul>
+  <p>Cette application est privée : elle n'est utilisée que par son propriétaire.</p>
+  <p><a href="confidentialite.html">Règles de confidentialité</a></p>
+</main>
+</body>
+</html>

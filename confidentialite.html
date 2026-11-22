@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Règles de confidentialité</title>
+<style>
+  :root { --fond:#fcfcfb; --texte:#1f1e1d; --doux:#5f5e5a; --accent:#2a78d6; }
+  @media (prefers-color-scheme: dark) { :root { --fond:#1f1e1d; --texte:#f0efe9; --doux:#b5b3ab; --accent:#6aa5ea; } }
+  body { margin:0; background:var(--fond); color:var(--texte); font:17px/1.6 system-ui, sans-serif; }
+  main { max-width:680px; margin:0 auto; padding:48px 16px; }
+  h1 { font-size:1.8rem; margin:0 0 1rem; }
+  h2 { font-size:1.15rem; margin:1.8rem 0 .3rem; }
+  p, li { color:var(--doux); }
+  a { color:var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Règles de confidentialité</h1>
+  <p>« Ma consommation électrique » est une application personnelle, utilisée uniquement par son propriétaire.</p>
+
+  <h2>Données Google utilisées</h2>
+  <ul>
+    <li><strong>Lecture des photos</strong> du dossier Google Drive choisi par l'utilisateur (par défaut « Compteur »), pour y lire les index du compteur.</li>
+    <li><strong>Dossier caché de l'application</strong> dans Google Drive : il contient les relevés lus et les réglages de l'application.</li>
+  </ul>
+  <p>Aucun autre fichier du Google Drive n'est lu, modifié ou supprimé.</p>
+
+  <h2>Traitement</h2>
+  <p>Chaque nouvelle photo du compteur est envoyée une seule fois à l'API Claude d'Anthropic, uniquement pour y lire les index jour et nuit.</p>
+
+  <h2>Partage</h2>
+  <p>Les données ne sont ni vendues, ni partagées, ni utilisées à des fins publicitaires. Elles restent dans le Google Drive de l'utilisateur.</p>
+
+  <h2>Suppression</h2>
+  <p>L'utilisateur peut retirer l'accès à tout moment depuis <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>. Les données du dossier caché sont alors supprimables depuis Google Drive (Paramètres → Gérer les applications).</p>
+
+  <p><a href="index.html">← Retour</a></p>
+</main>
+</body>
+</html>
