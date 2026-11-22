@@ -28,18 +28,54 @@ PHOTOS_DIR = DATA_DIR / "photos"
 READINGS_FILE = DATA_DIR / "releves.json"
 CONFIG_FILE = BASE_DIR / "config.json"
 
-DEFAULT_CONFIG = {
-    "anthropic_api_key": "",
-    "dossier_drive": "Compteur",
-    "compteur_suivi": "",  # numéro de série ; vide = tous les compteurs
-    "solaire": False,  # compteur qui tourne à l'envers quand les panneaux produisent
-    # Relevé officiel du distributeur, point de départ du bilan cumulé (date ISO, index en kWh)
-    "reference": {"date": "", "index_jour": None, "index_nuit": None},
-}
+# Les réglages de chaque compteur (dossier, n°, solaire, relevé ORES) sont dans « compteurs »,
+# voir nouveau_compteur() ; seule la clé API est propre au PC.
+DEFAULT_CONFIG = {"anthropic_api_key": ""}
 
 
 def _digits(s: str | None) -> str:
     return "".join(c for c in (s or "") if c.isdigit())
+
+
+# --- plusieurs compteurs ---------------------------------------------------------
+# Chaque compteur : id stable, nom affiché, dossier Drive de ses photos, n° de série,
+# panneaux solaires, relevé officiel ORES. Chaque relevé porte l'id de son compteur.
+
+def nouveau_compteur(id_: str, nom: str, dossier: str, numero: str = "", solaire: bool = False) -> dict:
+    return {"id": id_, "nom": nom, "dossier_drive": dossier, "compteur_suivi": numero, "solaire": solaire,
+            "reference": {"date": "", "index_jour": None, "index_nuit": None}}
+
+
+def compteur_du_numero(compteurs: list[dict], numero: str | None) -> dict | None:
+    """Compteur dont le n° de série correspond à celui lu sur la photo."""
+    got = _digits(numero)
+    return next((c for c in compteurs if got and _digits(c.get("compteur_suivi")) == got), None)
+
+
+def migrer(releves: dict, reglages: dict) -> bool:
+    """Passe à la gestion de plusieurs compteurs (ancien format : un seul). Vrai si modifié."""
+    change = False
+    if "compteurs" not in reglages:
+        c1 = nouveau_compteur("c1", "Compteur 1", reglages.get("dossier_drive") or "Compteur",
+                              reglages.get("compteur_suivi", ""), bool(reglages.get("solaire")))
+        c1["reference"] = reglages.get("reference") or c1["reference"]
+        c2 = nouveau_compteur("c2", "Compteur 2", "Compteur 2", "496580-2012", True)
+        for k in ("dossier_drive", "compteur_suivi", "solaire", "reference"):
+            reglages.pop(k, None)
+        reglages["compteurs"] = [c1, c2]
+        change = True
+    compteurs = reglages["compteurs"]
+    for r in releves.values():
+        if r.get("compteur"):
+            continue
+        c = compteur_du_numero(compteurs, r.get("numero_compteur")) or compteurs[0]
+        r["compteur"] = c["id"]
+        if c is not compteurs[0] and (r.get("remarque") or "").startswith("Autre compteur"):
+            # c'était une photo « d'un autre compteur » : elle appartient maintenant à ce compteur
+            r["remarque"] = r["remarque"].split(").", 1)[1].strip() if ")." in r["remarque"] else ""
+            r["exclure"] = r.get("date_fiable") is False
+        change = True
+    return change
 
 
 def auto_exclusion(record: dict, cfg: dict) -> str | None:
