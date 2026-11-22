@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import io
+from datetime import datetime
 from typing import Literal, Optional
 
 import anthropic
@@ -53,6 +54,35 @@ def _prepare(image_bytes: bytes) -> str:
     out = io.BytesIO()
     img.save(out, format="JPEG", quality=90)
     return base64.standard_b64encode(out.getvalue()).decode("ascii")
+
+
+def preparer_photo(image_bytes: bytes) -> tuple[bytes, datetime | None]:
+    """Photo prise dans l'appli : remise à l'endroit, réduite à 3000 px, en JPEG.
+    Renvoie aussi la date de prise de vue si l'appareil l'a indiquée (EXIF)."""
+    img = Image.open(io.BytesIO(image_bytes))
+    date = None
+    try:
+        s = img.getexif().get_ifd(0x8769).get(0x9003) or img.getexif().get(0x0132)  # DateTimeOriginal / DateTime
+        date = datetime.strptime(str(s).strip(), "%Y:%m:%d %H:%M:%S") if s else None
+    except Exception:
+        pass
+    img = ImageOps.exif_transpose(img).convert("RGB")
+    img.thumbnail((3000, 3000))
+    out = io.BytesIO()
+    img.save(out, format="JPEG", quality=92)
+    return out.getvalue(), date
+
+
+def jpeg_avec_date(jpeg: bytes, date: datetime) -> bytes:
+    """Inscrit la date du relevé dans l'EXIF : Drive et l'appli Android s'en servent comme date de prise de vue."""
+    img = Image.open(io.BytesIO(jpeg))
+    exif = Image.Exif()
+    s = date.strftime("%Y:%m:%d %H:%M:%S")
+    exif[0x0132] = s
+    exif.get_ifd(0x8769)[0x9003] = s
+    out = io.BytesIO()
+    img.save(out, format="JPEG", quality=92, exif=exif)
+    return out.getvalue()
 
 
 def read_meter(image_bytes: bytes, api_key: str | None = None) -> Lecture:

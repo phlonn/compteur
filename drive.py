@@ -1,8 +1,9 @@
-"""Accès à Google Drive : lecture des photos du compteur et sauvegarde des relevés.
+"""Accès à Google Drive : photos du compteur et sauvegarde des relevés.
 
 Les relevés sont rangés dans le dossier caché propre à l'application (« appDataFolder ») :
 ils sont ainsi les mêmes sur le PC et dans la version en ligne, et ne peuvent pas être
-supprimés par erreur depuis Drive. Les photos, elles, restent en lecture seule."""
+supprimés par erreur depuis Drive. Les photos prises dans l'application sont ajoutées
+au dossier du compteur ; aucune photo n'est jamais modifiée ni supprimée."""
 
 from __future__ import annotations
 
@@ -23,7 +24,7 @@ BASE_DIR = Path(__file__).parent
 CREDENTIALS_FILE = BASE_DIR / "credentials.json"  # client OAuth "Application de bureau"
 TOKEN_FILE = BASE_DIR / "token.json"  # créé automatiquement après la 1re connexion
 SCOPES = [
-    "https://www.googleapis.com/auth/drive.readonly",  # lire les photos
+    "https://www.googleapis.com/auth/drive",  # lire les photos et y ranger celles prises dans l'appli
     "https://www.googleapis.com/auth/drive.appdata",  # dossier caché de l'appli : relevés et réglages
 ]
 
@@ -157,6 +158,13 @@ def download(file_id: str) -> bytes:
     while not done:
         _, done = downloader.next_chunk()
     return buf.getvalue()
+
+
+def upload_photo(data: bytes, name: str, folder_id: str) -> str:
+    """Ajoute une photo JPEG dans le dossier ; renvoie l'id du fichier créé."""
+    media = MediaIoBaseUpload(io.BytesIO(data), mimetype="image/jpeg")
+    f = _service().files().create(body={"name": name, "parents": [folder_id]}, media_body=media, fields="id").execute()
+    return f["id"]
 
 
 # --- dossier caché de l'application ------------------------------------------------

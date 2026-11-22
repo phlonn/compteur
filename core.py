@@ -56,10 +56,10 @@ def migrer(releves: dict, reglages: dict) -> bool:
     """Passe à la gestion de plusieurs compteurs (ancien format : un seul). Vrai si modifié."""
     change = False
     if "compteurs" not in reglages:
-        c1 = nouveau_compteur("c1", "Compteur 1", reglages.get("dossier_drive") or "Compteur",
+        c1 = nouveau_compteur("c1", "Compteur Ph.", reglages.get("dossier_drive") or "Compteur",
                               reglages.get("compteur_suivi", ""), bool(reglages.get("solaire")))
         c1["reference"] = reglages.get("reference") or c1["reference"]
-        c2 = nouveau_compteur("c2", "Compteur 2", "Compteur 2", "496580-2012", True)
+        c2 = nouveau_compteur("c2", "Compteur Rob.", "Compteur 2", "496580-2012", True)
         for k in ("dossier_drive", "compteur_suivi", "solaire", "reference"):
             reglages.pop(k, None)
         reglages["compteurs"] = [c1, c2]

@@ -15,6 +15,7 @@ import streamlit as st
 
 import core
 import drive
+import reader
 import stockage
 from reader import read_meter
 
@@ -214,6 +215,101 @@ if st.button("🔄 Synchroniser les nouvelles photos", type="primary"):
             st.error("Impossible de joindre Claude. Vérifiez votre connexion internet.")
         except anthropic.APIStatusError as e:
             st.error(f"Erreur de l'API Claude ({e.status_code}) : {e.message}")
+
+# --- Nouveau relevé : photo prise dans l'application ---------------------------------
+with st.expander(f"📷 Nouveau relevé : photographier le compteur ({cfg['nom']})",
+                 expanded="lecture" in st.session_state):
+    st.caption(
+        "Sur téléphone, le bouton propose l'appareil photo. La photo est lue par Claude, vous vérifiez les index, "
+        f"puis elle est rangée automatiquement dans votre Google Drive (dossier « {cfg['dossier_drive']} »)."
+    )
+    up = st.file_uploader(
+        "Prendre ou choisir une photo du compteur",
+        type=["jpg", "jpeg", "png", "heic", "heif", "webp"],
+        key=f"photo_{st.session_state.get('n_photo', 0)}",
+    )
+    lec = st.session_state.get("lecture")
+    if up is not None and (not lec or lec["fid"] != up.file_id):
+        lec = None
+        if not api_key:
+            st.error("Ajoutez votre clé API Anthropic dans les réglages (barre latérale).")
+        else:
+            try:
+                with st.spinner("Claude lit le compteur…"):
+                    jpeg, date_exif = reader.preparer_photo(up.getvalue())
+                    lecture = read_meter(jpeg, api_key=api_key)
+                lec = st.session_state.lecture = {
+                    "fid": up.file_id, "jpeg": jpeg, "date": date_exif, "lecture": lecture.model_dump()
+                }
+            except anthropic.AuthenticationError:
+                st.error("Clé API Anthropic refusée. Vérifiez-la dans les réglages.")
+            except anthropic.RateLimitError:
+                st.error("Trop de requêtes vers Claude. Réessayez dans une minute.")
+            except anthropic.APIConnectionError:
+                st.error("Impossible de joindre Claude. Vérifiez la connexion internet.")
+            except anthropic.APIStatusError as e:
+                st.error(f"Erreur de l'API Claude ({e.status_code}) : {e.message}")
+            except Exception as e:
+                st.error(f"Photo illisible : {e}")
+    if up is None:
+        lec = None
+    if lec:
+        l = lec["lecture"]
+        connu = core.compteur_du_numero(COMPTEURS, l["numero_compteur"])
+        cible = connu or cfg
+        inconnu = connu is None and core.auto_exclusion(l, cfg) is not None
+        if cible is not cfg:
+            st.info(f"Cette photo est celle du **{cible['nom']}** (n° {l['numero_compteur']}) : elle lui sera rangée.")
+        if inconnu:
+            st.warning(f"Compteur inconnu (n° {l['numero_compteur']}) : le relevé sera exclu des calculs.")
+        quand = lec["date"] or pd.Timestamp.now(tz=core.FUSEAU).tz_localize(None).to_pydatetime()
+        with st.form("confirmer_photo"):
+            c_img, c_val = st.columns([1, 1])
+            c_img.image(lec["jpeg"], width="stretch")
+            with c_val:
+                d = st.date_input("Date du relevé", value=quand.date(), format="DD/MM/YYYY")
+                t = st.time_input("Heure", value=quand.time().replace(second=0, microsecond=0))
+                if not lec["date"]:
+                    st.caption("Photo sans date : l'heure actuelle est proposée. Corrigez-la si la photo est plus ancienne.")
+                j = st.number_input("Index jour ☀ (kWh)", value=l["index_jour"], step=1.0, format="%.1f")
+                n = st.number_input("Index nuit ☾ (kWh)", value=l["index_nuit"], step=1.0, format="%.1f")
+                st.caption(f"Confiance de la lecture : {l['confiance']}. {l['remarque']}")
+            b1, b2 = st.columns(2)
+            ok = b1.form_submit_button("💾 Enregistrer le relevé", type="primary", width="stretch")
+            annuler = b2.form_submit_button("Abandonner", width="stretch")
+        if annuler:
+            st.session_state.pop("lecture", None)
+            st.session_state.n_photo = st.session_state.get("n_photo", 0) + 1
+            st.rerun()
+        if ok:
+            date = pd.Timestamp.combine(d, t).to_pydatetime()
+            nom = f"Compteur_{date:%Y-%m-%d_%H-%M}.jpg"
+            try:
+                with st.spinner("Envoi de la photo dans Google Drive…"):
+                    photo = reader.jpeg_avec_date(lec["jpeg"], date)
+                    fid = drive.upload_photo(photo, nom, drive.find_folder(cible["dossier_drive"]))
+            except Exception as e:
+                st.error(f"Envoi dans Google Drive impossible : {e}")
+            else:
+                core.PHOTOS_DIR.mkdir(parents=True, exist_ok=True)
+                (core.PHOTOS_DIR / fid).write_bytes(photo)
+                readings[fid] = {
+                    **l,
+                    "name": nom,
+                    "taken_at": date.isoformat(),
+                    "date_fiable": True,
+                    "index_jour": j,
+                    "index_nuit": n,
+                    "compteur": cible["id"],
+                    "exclure": inconnu or j is None or n is None,
+                    "analyse_le": core.now_iso(),
+                    "source": "photo prise dans l'application",
+                }
+                if sauver():
+                    st.session_state.pop("lecture", None)
+                    st.session_state.n_photo = st.session_state.get("n_photo", 0) + 1
+                    st.toast(f"Relevé enregistré, photo rangée dans « {cible['dossier_drive']} ».", icon="✅")
+                    st.rerun()
 
 df = core.readings_frame({k: r for k, r in readings.items() if r.get("compteur") == sel})
 SOLAR = bool(cfg["solaire"])
