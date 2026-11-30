@@ -47,6 +47,44 @@ class Lecture(BaseModel):
     remarque: str
 
 
+SYSTEM_SIMPLE = """Tu lis des photos de compteurs {quoi} : un seul index de volume, en mètres cubes (m³).
+
+Règles :
+- Lis les rouleaux. Les rouleaux noirs (ou sur fond blanc) donnent les m³ entiers ; les rouleaux rouges \
+(ou sur fond rouge, ou après une virgule) sont les décimales : place-les après la virgule \
+(ex. 01234 noir puis 567 rouge = 1234,567 m³).
+- Si un rouleau est entre deux chiffres, prends le chiffre inférieur.
+- Ignore les petits cadrans à aiguille et l'étoile ou la roue de contrôle qui tourne : ne les ajoute pas à l'index.
+- Ne devine jamais : si l'index est illisible ou absent de la photo, mets null.
+- Relève aussi le numéro de série du compteur (souvent après « № », « N° » ou sous un code-barres), \
+ou null s'il n'est pas lisible.
+- La remarque est courte, en français."""
+
+QUOI = {"eau": "d'eau", "gaz": "de gaz"}
+
+SYSTEM_CALO = """Tu lis des photos de décompteurs calorimétriques placés sur une chaudière de chauffage central. \
+Ils servent seulement à répartir la consommation entre deux appartements : leur index est un nombre \
+d'unités cumulées, sans unité physique à convertir.
+
+Règles :
+- Relève l'index cumulé principal tel qu'il est affiché (rouleaux ou écran), avec ses décimales s'il y en a \
+(virgule, point décimal ou chiffres de couleur différente).
+- Si l'écran affiche autre chose qu'un index cumulé (date, heure, test des segments, code d'erreur, \
+température), mets l'index à null et dis dans la remarque ce qui est affiché.
+- Si un rouleau est entre deux chiffres, prends le chiffre inférieur.
+- Ne devine jamais : si un chiffre est illisible, mets null.
+- Relève aussi le numéro de série du décompteur, ou null s'il n'est pas lisible.
+- La remarque est courte, en français et mentionne l'unité ou le symbole affiché à côté de l'index, s'il y en a un."""
+
+
+class LectureSimple(BaseModel):
+    """Compteur à un seul index : eau, gaz (m³) ou décompteur calorimétrique (unités)."""
+    numero_compteur: Optional[str] = Field(description="Numéro de série du compteur, ou null")
+    index: Optional[float] = Field(description="Index affiché (décimales comprises), ou null si illisible")
+    confiance: Literal["haute", "moyenne", "basse"]
+    remarque: str
+
+
 def _prepare(image_bytes: bytes) -> str:
     img = Image.open(io.BytesIO(image_bytes))
     img = ImageOps.exif_transpose(img).convert("RGB")
@@ -85,7 +123,9 @@ def jpeg_avec_date(jpeg: bytes, date: datetime) -> bytes:
     return out.getvalue()
 
 
-def read_meter(image_bytes: bytes, api_key: str | None = None) -> Lecture:
+def read_meter(image_bytes: bytes, api_key: str | None = None, type_: str = "elec") -> Lecture | LectureSimple:
+    """Lit la photo selon le type du compteur : « elec » (jour/nuit en kWh), « eau » ou « gaz » (m³)."""
+    simple = type_ != "elec"
     client = anthropic.Anthropic(api_key=api_key) if api_key else anthropic.Anthropic()
     response = client.beta.messages.parse(
         model=MODEL,
@@ -93,7 +133,7 @@ def read_meter(image_bytes: bytes, api_key: str | None = None) -> Lecture:
         betas=["server-side-fallback-2026-07-01"],
         fallbacks="default",
         output_config={"effort": "medium"},
-        system=SYSTEM,
+        system=SYSTEM_CALO if type_ == "calo" else SYSTEM_SIMPLE.format(quoi=QUOI.get(type_, "")) if simple else SYSTEM,
         messages=[
             {
                 "role": "user",
@@ -102,13 +142,16 @@ def read_meter(image_bytes: bytes, api_key: str | None = None) -> Lecture:
                         "type": "image",
                         "source": {"type": "base64", "media_type": "image/jpeg", "data": _prepare(image_bytes)},
                     },
-                    {"type": "text", "text": "Lis les index jour et nuit de ce compteur."},
+                    {"type": "text", "text": "Lis l'index de ce compteur." if simple
+                     else "Lis les index jour et nuit de ce compteur."},
                 ],
             }
         ],
-        output_format=Lecture,
+        output_format=LectureSimple if simple else Lecture,
     )
     if response.stop_reason == "refusal" or response.parsed_output is None:
+        if simple:
+            return LectureSimple(numero_compteur=None, index=None, confiance="basse", remarque="Lecture impossible.")
         return Lecture(
             numero_compteur=None, index_jour=None, index_nuit=None, confiance="basse", remarque="Lecture impossible."
         )
