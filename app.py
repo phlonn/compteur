@@ -82,8 +82,10 @@ U = TYPE["unite"]
 # Relevé officiel : ORES pour l'électricité et le gaz, le distributeur pour l'eau.
 CALOS = [c for c in COMPTEURS if core.type_de(c) == "calo"][:2]  # un décompteur par appartement
 REPART = core.type_de(cfg) in ("gaz", "calo") and len(CALOS) == 2
-REF = "le relevé officiel" if core.type_de(cfg) in ("eau", "calo") else "ORES"
-REF_TITRE = {"eau": "Relevé officiel du distributeur", "calo": "Relevé de référence"}.get(
+SOUS_EAU = next((c for c in COMPTEURS if core.type_de(c) == "deceau"), None)  # décompteur d'eau du 31
+REF = "le relevé officiel" if core.type_de(cfg) in ("eau", "calo", "deceau") else "ORES"
+REF_TITRE = {"eau": "Relevé officiel du distributeur", "calo": "Relevé de référence",
+             "deceau": "Relevé de référence"}.get(
     core.type_de(cfg), "Relevé officiel ORES")
 st.caption(
     f"{TYPE['libelle']}{' n° ' + cfg['compteur_suivi'] if cfg['compteur_suivi'] else ''} — "
@@ -128,6 +130,11 @@ with st.sidebar:
                 ref_calo[c["id"]] = st.number_input(
                     c["nom"], value=(ref_cfg.get("calo") or {}).get(c["id"]), step=1.0, format="%.3f",
                     key=f"ref_calo_{sel}_{c['id']}")
+        if core.type_de(cfg) == "eau" and SOUS_EAU:
+            st.caption("Index du décompteur ce même jour (inutile si vous l'avez photographié ce jour-là) :")
+            ref_calo[SOUS_EAU["id"]] = st.number_input(
+                SOUS_EAU["nom"], value=(ref_cfg.get("calo") or {}).get(SOUS_EAU["id"]), step=1.0, format="%.3f",
+                key=f"ref_sous_{sel}")
         else:
             ref_j = st.number_input("Index jour (kWh)", value=ref_cfg.get("index_jour"), step=1.0,
                                     format="%.1f", key=f"ref_j_{sel}")
@@ -488,6 +495,45 @@ if core.type_de(cfg) == "gaz" and REPART:
             st.caption("Gaz consommé depuis ORES × part de chaque appartement (son avance de décompteur ÷ "
                        "l'avance des deux). Rien n'est estimé : seuls les jours où les trois compteurs ont été "
                        "photographiés sont utilisés.")
+
+# --- Eau : m³ de chaque appartement (31 = décompteur, 33 = principal − décompteur) -----------
+if core.type_de(cfg) == "eau" and SOUS_EAU:
+    A, B = "Spa 31", "Spa 33"
+    st.subheader(f"Eau de chaque appartement depuis {REF}")
+    if REF_IDX is None:
+        st.info("Indiquez le relevé officiel (date et index) dans la barre latérale.")
+    else:
+        rs = (cfg["reference"].get("calo") or {}).get(SOUS_EAU["id"])
+        dep, manque = core.eau_depuis(df, trame(SOUS_EAU), REF_IDX["date"], REF_IDX["index_jour"], rs)
+        d_ref = pd.Timestamp(REF_IDX["date"])
+        if manque:
+            st.info(
+                f"Il manque l'index du décompteur « {SOUS_EAU['nom']} » au {d_ref:%d/%m/%Y}, jour du relevé officiel. "
+                "Saisissez-le dans la barre latérale, ou ajoutez une photo du décompteur prise ce jour-là."
+            )
+        elif dep.empty:
+            st.info(f"Aucun jour depuis le {d_ref:%d/%m/%Y} où le compteur principal et le décompteur ont tous "
+                    "deux été photographiés. Photographiez-les le même jour.")
+        else:
+            der = dep.iloc[-1]
+            st.caption(f"Du relevé officiel du {d_ref:%d/%m/%Y} au {der['date']:%d/%m/%Y} "
+                       "(dernier jour où les deux compteurs ont été photographiés).")
+            e1, e2, e3 = st.columns(3)
+            e1.metric(A, nombre(der["a"], "m³", 3), help=f"Avance du décompteur « {SOUS_EAU['nom']} ».")
+            e2.metric(B, nombre(der["b"], "m³", 3), help="Consommation du compteur principal moins celle du décompteur.")
+            e3.metric("Eau totale", nombre(der["total"], "m³", 3), help="Index principal de ce jour moins l'index officiel.")
+            if der["anomalie"]:
+                st.warning("Résultat négatif : probable erreur de lecture ou de saisie d'un index.")
+            if len(dep) > 1:
+                with st.expander("Détail à chaque date"):
+                    st.dataframe(pd.DataFrame({
+                        "Date": dep["date"].dt.strftime("%d/%m/%Y"),
+                        "Eau totale": dep["total"].map(lambda v: nombre(v, "m³", 3)),
+                        A: dep["a"].map(lambda v: nombre(v, "m³", 3)),
+                        B: dep["b"].map(lambda v: nombre(v, "m³", 3)),
+                    }), hide_index=True, width="stretch")
+            st.caption(f"{A} = avance du décompteur ; {B} = avance du compteur principal − avance du décompteur. "
+                       "Rien n'est estimé : seuls les jours où les deux compteurs ont été photographiés sont utilisés.")
 
 tab_ecart, tab_ores, tab_cmp, tab_rel, *tab_rep = st.tabs(
     ["📊 Écarts entre relevés", f"📈 Depuis {REF}", "⚖️ Comparer", "📷 Relevés"]

@@ -50,6 +50,8 @@ TYPES = {
     # Décompteur sur la chaudière : sans unité physique, il sert seulement à répartir le gaz
     # entre les appartements (part de chacun = son avance / l'avance des deux).
     "calo": {"icone": "🌡️", "unite": "unités", "libelle": "Décompteur calorimétrique", "fichier": "Calo"},
+    # Décompteur d'eau de l'appartement 31 ; le 33 = compteur principal − décompteur.
+    "deceau": {"icone": "💧", "unite": "m³", "libelle": "Décompteur d'eau", "fichier": "Eau31"},
 }
 
 
@@ -109,6 +111,11 @@ def migrer(releves: dict, reglages: dict) -> bool:
             id_ = next(f"c{i}" for i in range(1, 100) if f"c{i}" not in ids)
             compteurs.append(nouveau_compteur(id_, nom, dossier, type_=type_))
             change = True
+    if not any(c["type"] == "deceau" for c in compteurs):
+        ids = {c["id"] for c in compteurs}
+        id_ = next(f"c{i}" for i in range(1, 100) if f"c{i}" not in ids)
+        compteurs.append(nouveau_compteur(id_, "Eau spa 31", "decompteur eau spa 31", type_="deceau"))
+        change = True
     if not any(c["type"] == "calo" for c in compteurs):  # un décompteur par appartement
         for k in (1, 2):
             ids = {c["id"] for c in compteurs}
@@ -287,6 +294,27 @@ def repartition_depuis(calo_a: pd.DataFrame, calo_b: pd.DataFrame, gaz: pd.DataF
             "gaz_a": None if pa is None else g * pa, "gaz_b": None if pa is None else g * (1 - pa),
             "anomalie": anomalie,
         })
+    return pd.DataFrame(rows), None
+
+
+def eau_depuis(principal: pd.DataFrame, sous: pd.DataFrame, ref_date: str, ref_principal: float,
+               ref_sous: float | None = None) -> tuple[pd.DataFrame | None, str | None]:
+    """Eau de chaque appartement depuis le relevé officiel : le 31 a son décompteur,
+    le 33 = consommation du compteur principal − celle du décompteur.
+
+    Point de départ : index officiel du compteur principal et index du décompteur ce jour-là
+    (saisi, sinon photographié ce jour-là). Une ligne par jour où les deux ont été photographiés."""
+    d0 = pd.Timestamp(ref_date).normalize()
+    jp, js = _index_par_jour(principal), _index_par_jour(sous)
+    s0 = ref_sous if ref_sous is not None else js.get(d0)
+    if s0 is None:
+        return None, "index du décompteur au jour du relevé officiel inconnu"
+    rows = []
+    for d in sorted(set(jp.index) & set(js.index)):
+        if d <= d0:
+            continue
+        total, a = jp[d] - ref_principal, js[d] - s0
+        rows.append({"date": d, "total": total, "a": a, "b": total - a, "anomalie": a < 0 or total - a < 0})
     return pd.DataFrame(rows), None
 
 

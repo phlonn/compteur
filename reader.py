@@ -60,7 +60,7 @@ Règles :
 ou null s'il n'est pas lisible.
 - La remarque est courte, en français."""
 
-QUOI = {"eau": "d'eau", "gaz": "de gaz"}
+QUOI = {"eau": "d'eau", "gaz": "de gaz", "deceau": "d'eau (décompteur divisionnaire)"}
 
 SYSTEM_CALO = """Tu lis des photos de décompteurs calorimétriques placés sur une chaudière de chauffage central. \
 Ils servent seulement à répartir la consommation entre deux appartements : leur index est un nombre \
