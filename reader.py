@@ -132,7 +132,7 @@ def read_meter(image_bytes: bytes, api_key: str | None = None, type_: str = "ele
         max_tokens=4000,
         betas=["server-side-fallback-2026-07-01"],
         fallbacks="default",
-        output_config={"effort": "medium"},
+        output_config={"effort": "low"},  # moins de réflexion : lecture moins chère (choix du 13/12/2026)
         system=SYSTEM_CALO if type_ == "calo" else SYSTEM_SIMPLE.format(quoi=QUOI.get(type_, "")) if simple else SYSTEM,
         messages=[
             {
